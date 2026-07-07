@@ -1,5 +1,5 @@
 # PROJECT_STATE — DrivePulse Lakehouse
-_Last updated: 2026-06-29 · session 8 · by Claude_
+_Last updated: 2026-07-06 · session 9 · by Claude_
 
 > Read this first every session. Update it last every session.
 
@@ -68,8 +68,13 @@ Next gate: user review → merge → Gold. (`silver.complaint` deferred with the
 0. **Silver built — review PR `feat/claims-silver`** (UC Claims — Phase 2 Silver). On merge → Gold.
 1. ✅ DONE — Bronze ingestion notebook built + run on `prod_claims`: 4/5 tables loaded with exact
    counts (1000/15420/7366/26639); PII tagged; idempotent. Approved + committed + pushed (merged).
-2. ⏸️ DEFERRED a few days (user): upload `FLAT_CMPL.txt` for `raw_complaints` (5th table).
-3. ⏸️ DEFERRED a few days (user): verify PII tags (`information_schema.column_tags`).
+2. ✅ DONE (s9) — `raw_complaints` (5th table) LOADED: 2,221,663 rows. FLAT_CMPL.txt (~1.6GB)
+   landed via new notebook `ingestion/seed_data/land_complaints.py` (download+unzip on the
+   Databricks side, straight into the ADLS landing volume). Bronze now 5/5. Branch
+   `feat/claims-bronze-complaints`. `silver.complaint` now unblocked.
+3. ✅ DONE (s9) — PII tags verified via `information_schema.column_tags`: complaints CITY/STATE/VIN
+   all `pii=true`. Also named the 51 NHTSA columns positionally in bronze (was headerless `_cN`)
+   so silver/RAG are usable and PII tags land by name; stays string-safe.
 4. ✅ DONE — Job `claims_bronze_ingest` created (resources/jobs.yml IaC + live API job_id
    1120539426174635). Serverless, 2 tasks (ingest → validate_row_counts), idempotent, 4/4 PASS.
 5. PR "UC Claims — Phase 1 Bronze" under user review.
@@ -125,6 +130,15 @@ Next gate: user review → merge → Gold. (`silver.complaint` deferred with the
   DATABRICKS_AUTH_TYPE=oauth-m2m, fixed push trigger main→master. Reconciled bundle so deploy
   is clean: disabled dev_* scaffold (catalogs/pipelines/jobs → *.disabled), moved claims job to
   resources/claims_bronze.yml. CI now GREEN; `bundle deploy -t dev` verified (job 899285954091552).
+- **2026-07-06 s9** — Loaded the 5th Claims Bronze table `raw_complaints` (2,221,663 rows).
+  Wrote `ingestion/seed_data/land_complaints.py` to fetch NHTSA FLAT_CMPL.zip (~366MB → 1.58GB
+  extracted) on the Databricks side directly into the ADLS landing volume, then ran the updated
+  bronze ingest on serverless. Enhanced `ingest_bronze.py`: headerless fixed-layout sources now
+  get their columns named positionally (registry `columns` list; string-safe `withColumnRenamed`),
+  so `raw_complaints` has the 51 named NHTSA fields (CMPLID…VEHICLE_OPERATOR) not `_cN` —
+  makes silver/RAG usable and lets PII tags (VIN/CITY/STATE) land by name. Verified: count, 55
+  cols (51+4 meta), all 3 PII tags present, sample narratives populated. Complaints left OUT of
+  the strict row-count validator (NHTSA file grows over time). `silver.complaint` now unblocked.
 - **2026-06-29 s8** — Built Claims SILVER as a Lakeflow Declarative Pipeline (ADR 0003):
   domains/claims/silver/claims_silver_pipeline.py + resources/claims_silver.yml. Deployed + ran
   (all 6 flows COMPLETED). Tables in prod_claims.silver: claim (16,100), claim_quarantine (320,
