@@ -25,7 +25,8 @@ CHECKPOINT = dbutils.widgets.get("checkpoint_volume").rstrip("/")
 
 # COMMAND ----------
 # DBTITLE 1,Source registry (one entry per source file)
-# Add the complaints entry's file to the landing zone and re-run to load the 5th table.
+# NHTSA complaints (FLAT_CMPL.txt, ~1.6GB) is landed by ingestion/seed_data/land_complaints.py;
+# it is then picked up here automatically. Sources absent from the landing zone are skipped.
 SOURCES = [
     {"table": "raw_insurance_claims", "file": "insurance_claims.csv", "sep": ",",  "header": True,
      "pii": ["policy_number", "insured_zip", "incident_location"]},
@@ -36,6 +37,17 @@ SOURCES = [
     {"table": "raw_claim_severity",   "file": "freMTPL2sev.csv",      "sep": ",",  "header": True,
      "pii": ["IDpol"]},
     {"table": "raw_complaints",       "file": "FLAT_CMPL.txt",        "sep": "\t", "header": False,
+     # NHTSA FLAT_CMPL.txt is headerless, fixed-layout (see CMPL.txt). Name columns positionally
+     # so bronze is self-documenting for silver/RAG and PII tags land by name. Stays string-safe.
+     "columns": ["CMPLID", "ODINO", "MFR_NAME", "MAKETXT", "MODELTXT", "YEARTXT", "CRASH",
+                 "FAILDATE", "FIRE", "INJURED", "DEATHS", "COMPDESC", "CITY", "STATE", "VIN",
+                 "DATEA", "LDATE", "MILES", "OCCURENCES", "CDESCR", "CMPL_TYPE", "POLICE_RPT_YN",
+                 "PURCH_DT", "ORIG_OWNER_YN", "ANTI_BRAKES_YN", "CRUISE_CONT_YN", "NUM_CYLS",
+                 "DRIVE_TRAIN", "FUEL_SYS", "FUEL_TYPE", "TRANS_TYPE", "VEH_SPEED", "DOT",
+                 "TIRE_SIZE", "LOC_OF_TIRE", "TIRE_FAIL_TYPE", "ORIG_EQUIP_YN", "MANUF_DT",
+                 "SEAT_TYPE", "RESTRAINT_TYPE", "DEALER_NAME", "DEALER_TEL", "DEALER_CITY",
+                 "DEALER_STATE", "DEALER_ZIP", "PROD_TYPE", "REPAIRED_YN", "MEDICAL_ATTN",
+                 "VEHICLES_TOWED_YN", "STATE_OF_INCIDENT", "VEHICLE_OPERATOR"],
      "pii": ["VIN", "CITY", "STATE"]},
 ]
 
@@ -73,6 +85,15 @@ def ingest(src):
         .option("sep", src["sep"])
         .option("pathGlobFilter", src["file"])                   # pick only this source's file
         .load(LANDING)
+    )
+
+    # Headerless fixed-layout sources: name columns positionally (_c0->name). Rename is a no-op
+    # for any _cN that isn't present, so a short/long row count can't break the load.
+    for i, name in enumerate(src.get("columns", [])):
+        stream = stream.withColumnRenamed(f"_c{i}", name)
+
+    stream = (
+        stream
         .withColumn("_ingest_ts", F.current_timestamp())
         .withColumn("_source_file", F.col("_metadata.file_path"))
         .withColumn("_batch_id", F.lit(BATCH_ID))
