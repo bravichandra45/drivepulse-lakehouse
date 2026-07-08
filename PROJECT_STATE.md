@@ -86,6 +86,12 @@ Next gate: user review → merge → Gold. (`silver.complaint` deferred with the
 7. NOTE: interim API job (1120539426174635) still exists alongside bundle-managed job — delete
    when fully on bundle. CD auto-runs on merge to master (deploy.yml).
 8. (later) Event Hubs + prod workspace host; Policy/Telematics domains.
+9. 🚀 SPRINT (3-day prototype, expiring Azure acct) — Claims Adjuster Copilot on Vector Search +
+   served agent. Day1: silver.complaint (✅ DONE below) → create Vector Search index on it
+   (embed `narrative`, PK `complaint_id`, model gte-large). Day2: Agent Framework notebook,
+   2 tools (vector search + SQL over gold), brain `databricks-claude-sonnet-5`, log to MLflow.
+   Day3: serve via `agents.deploy` + screen-record/screenshot before acct expires. Fallback if
+   serving fights us: agent live in-notebook. Next week (fresh acct): rebuild GenAI w/ Pinecone+LangChain.
 
 ## Build target note
 - Building directly against existing **`prod_claims`** catalog (has bronze/silver/gold schemas).
@@ -139,6 +145,14 @@ Next gate: user review → merge → Gold. (`silver.complaint` deferred with the
   makes silver/RAG usable and lets PII tags (VIN/CITY/STATE) land by name. Verified: count, 55
   cols (51+4 meta), all 3 PII tags present, sample narratives populated. Complaints left OUT of
   the strict row-count validator (NHTSA file grows over time). `silver.complaint` now unblocked.
+- **2026-07-08 s10** — Vector Search sprint kickoff (3-day prototype, expiring acct). Built
+  `prod_claims.silver.complaint` (domains/claims/silver/build_silver_complaint.py) — the retrieval
+  spine for the Claims Adjuster Copilot. 50,000 rows, unique non-null `complaint_id`, CDF ON
+  (both AI Search requirements met), avg narrative 760 chars, schema per companion spec
+  (make/model/model_year/state/date_added/is_crash/is_fire/injured/deaths/component/narrative).
+  NOTE: companion prompt said `dev_claims`; corrected to `prod_claims` (where the bronze data
+  lives). Standalone notebook (not the DLT silver pipeline) for prototype speed + clean CDF/PK.
+  Next: create the Vector Search index on this table.
 - **2026-06-29 s8** — Built Claims SILVER as a Lakeflow Declarative Pipeline (ADR 0003):
   domains/claims/silver/claims_silver_pipeline.py + resources/claims_silver.yml. Deployed + ran
   (all 6 flows COMPLETED). Tables in prod_claims.silver: claim (16,100), claim_quarantine (320,
